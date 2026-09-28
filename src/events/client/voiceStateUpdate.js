@@ -18,6 +18,14 @@ const {
   isBreakRoomsVoiceState,
   sendBreakRoomsVoiceWebhook,
 } = require('../../utils/breakRoomsVoiceWebhook');
+const {
+  isBotVoiceState,
+  sendAttendanceCameraWebhook,
+} = require('../../utils/attendanceCameraWebhook');
+const {
+  getAttendanceCameraEvent,
+  isAttendanceEligibleMember,
+} = require('../../utils/attendanceCameraEvents');
 
 module.exports = {
   name: "voiceStateUpdate",
@@ -49,6 +57,8 @@ module.exports = {
       console.error('Meeting voice attendance handling failed:', error);
     });
 
+    let checkInResult = null;
+
     if (joinedOfficeVoice) {
       const resumedSession = await handleDepartmentVoiceMeetingResume(
         newState,
@@ -57,18 +67,28 @@ module.exports = {
       );
 
       if (!resumedSession) {
-        client.events.get("managementIn").execute(oldState, newState, client);
+        checkInResult = await client.events.get("managementIn").execute(oldState, newState, client);
         await handleDepartmentVoiceCheckIn(newState, scheduleDepartmentVoiceSessionJobs);
       }
     } else if (leftOfficeForMeeting) {
       await handleDepartmentVoiceMeetingPause(oldState, newState, client);
     } else if (joinedAnyVoice && !joinedBreakRooms) {
-      client.events.get("managementIn").execute(oldState, newState, client);
+      checkInResult = await client.events.get("managementIn").execute(oldState, newState, client);
     } else if (leftAllVoice && !leftBreakRooms) {
       client.events.get("managementOut").execute(oldState, newState, client);
       await handleDepartmentVoiceCheckOut(oldState, client);
     } else if (movedBetweenMeetingVoices) {
       await handleDepartmentVoiceMeetingPause(oldState, newState, client);
+    }
+
+    const member = newState.member || oldState.member;
+    const isEligible = isAttendanceEligibleMember(member) && !isBotVoiceState(oldState, newState);
+    const attendanceCameraEvent = isEligible
+      ? getAttendanceCameraEvent(oldState, newState, { checkInCreated: checkInResult?.created })
+      : null;
+    if (attendanceCameraEvent) {
+      safelyCapture(`Attendance camera ${attendanceCameraEvent} webhook`, () =>
+        sendAttendanceCameraWebhook(oldState, newState, attendanceCameraEvent));
     }
   },
 };

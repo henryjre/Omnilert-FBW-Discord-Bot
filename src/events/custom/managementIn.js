@@ -8,34 +8,34 @@ module.exports = {
   name: "managementIn",
   async execute(oldState, newState, client) {
     const member = newState.member;
+    const noAttendanceCreated = { created: false, attendanceId: null };
 
     // If member only has service employee role, deny access
     if (
       member.roles.cache.has(serviceEmployeeRole) &&
       !member.roles.cache.has(managementRole)
     ) {
-      return;
+      return noAttendanceCreated;
     }
 
-    // If member has management role
-    if (member.roles.cache.has(managementRole)) {
-      // If member also has service employee role, only allow in office channels
-      if (member.roles.cache.has(serviceEmployeeRole)) {
-        if (!officeChannels.includes(newState.channel.id)) {
-          return;
-        }
-      }
-      // If we get here, either:
-      // 1. Member has only management role (allowed in all channels)
-      // 2. Member has both roles and is in an office channel
-      const memberId = member.id;
-      const checkInTime = new Date().toISOString().replace("T", " ").split(".")[0];
-      try {
-        await checkInEmployeeByDiscordId(memberId, checkInTime);
-      } catch (error) {
-        console.error("Error checking in employee via JSON-RPC:", error);
-      }
-      return;
+    if (!member.roles.cache.has(managementRole)) return noAttendanceCreated;
+
+    // Members with both roles can check in only from an office channel.
+    if (
+      member.roles.cache.has(serviceEmployeeRole)
+      && !officeChannels.includes(newState.channel.id)
+    ) {
+      return noAttendanceCreated;
+    }
+
+    const memberId = member.id;
+    const checkInTime = new Date().toISOString().replace("T", " ").split(".")[0];
+    try {
+      const attendanceId = await checkInEmployeeByDiscordId(memberId, checkInTime);
+      return { created: Boolean(attendanceId), attendanceId: attendanceId || null };
+    } catch (error) {
+      console.error("Error checking in employee via JSON-RPC:", error);
+      return noAttendanceCreated;
     }
   },
 };
