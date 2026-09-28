@@ -300,6 +300,17 @@ function normalizeEmoji(emoji) {
   };
 }
 
+function messageAuthorNickname(message) {
+  return message?.member?.displayName || null;
+}
+
+function reactionMessageContent(message) {
+  return {
+    message_content: message?.content ?? null,
+    author: messageAuthorNickname(message),
+  };
+}
+
 function captureReaction(type, reaction, user = null) {
   const message = reaction?.message;
   const guildId = message?.guildId || message?.guild?.id;
@@ -315,7 +326,10 @@ function captureReaction(type, reaction, user = null) {
       channel_id: message.channelId,
       message_url: `https://discord.com/channels/${guildId}/${message.channelId}/${message.id}`,
     }),
-    content: { emoji: normalizeEmoji(reaction.emoji) },
+    content: {
+      emoji: normalizeEmoji(reaction.emoji),
+      ...reactionMessageContent(message),
+    },
   });
   persistAndSchedule(activity);
   return activity;
@@ -330,7 +344,10 @@ function captureReactionsCleared(message, reactions = null) {
     guildId,
     subject: messageSubject(message),
     context: channelContext(message.channel, { channel_id: message.channelId }),
-    content: { reaction_count: reactions?.size ?? null },
+    content: {
+      reaction_count: reactions?.size ?? null,
+      ...reactionMessageContent(message),
+    },
   });
   persistAndSchedule(activity);
   return activity;

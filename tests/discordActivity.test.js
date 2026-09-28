@@ -155,6 +155,38 @@ test('bot and webhook messages are not captured', () => {
   assert.equal(db.prepare('SELECT COUNT(*) AS count FROM discord_activity_outbox').get().count, 0);
 });
 
+test('reaction activities include the reacted message and its author server nickname', () => {
+  const message = makeMessage({
+    member: {
+      id: 'user-1',
+      displayName: 'Jane - Operations',
+      user: { id: 'user-1', username: 'jane', bot: false },
+    },
+  });
+  const reaction = {
+    message,
+    emoji: { id: 'emoji-1', name: 'thumbsup', animated: false },
+  };
+
+  const added = activity.captureReaction('added', reaction, {
+    id: 'user-2',
+    username: 'john',
+    bot: false,
+  });
+  assert.deepEqual(added.content, {
+    emoji: { id: 'emoji-1', name: 'thumbsup', animated: false },
+    message_content: 'Original content',
+    author: 'Jane - Operations',
+  });
+
+  const cleared = activity.captureReactionsCleared(message, new Map([['emoji-1', reaction]]));
+  assert.deepEqual(cleared.content, {
+    reaction_count: 1,
+    message_content: 'Original content',
+    author: 'Jane - Operations',
+  });
+});
+
 test('voice transitions emit joined, moved, and left once each', () => {
   const member = { id: 'user-1', user: { id: 'user-1', bot: false } };
   const guild = { id: 'guild-1' };
